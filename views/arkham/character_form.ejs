@@ -1,0 +1,120 @@
+<%- include('_header', { title: mode === 'edit' ? '探索者編集' : '新規探索者作成' }) %>
+
+<form action="<%= mode === 'edit' ? '/arkham/characters/' + character.id : '/arkham/characters' %>" method="POST">
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+
+  <div class="card">
+    <h2>基本プロフィール</h2>
+    <div class="grid-2">
+      <div class="form-group">
+        <label>探索者名（必須）</label>
+        <input type="text" name="name" value="<%= character ? character.name : '' %>" required>
+      </div>
+      <div class="form-group">
+        <label>ふりがな</label>
+        <input type="text" name="furigana" value="<%= character ? (character.furigana || '') : '' %>">
+      </div>
+      <div class="form-group">
+        <label>職業</label>
+        <input type="text" name="occupation" value="<%= character ? (character.occupation || '') : '' %>">
+      </div>
+      <div class="form-group">
+        <label>年齢</label>
+        <input type="number" name="age" value="<%= character && character.age ? character.age : '' %>">
+      </div>
+      <div class="form-group">
+        <label>性別</label>
+        <input type="text" name="gender" value="<%= character ? (character.gender || '') : '' %>">
+      </div>
+      <div class="form-group">
+        <label>画像URL（任意）</label>
+        <input type="url" name="image_url" value="<%= character ? (character.image_url || '') : '' %>">
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>能力値（2〜18）</h2>
+    <div class="grid-4">
+      <div class="form-group"><label>STR</label><input id="stat-str" class="stat-input" type="number" name="str" min="2" max="18" value="<%= character ? character.str : 10 %>"></div>
+      <div class="form-group"><label>CON</label><input id="stat-con" class="stat-input" type="number" name="con" min="2" max="18" value="<%= character ? character.con : 10 %>"></div>
+      <div class="form-group"><label>POW</label><input id="stat-pow" class="stat-input" type="number" name="pow" min="2" max="18" value="<%= character ? character.pow : 10 %>"></div>
+      <div class="form-group"><label>DEX</label><input id="stat-dex" class="stat-input" type="number" name="dex" min="2" max="18" value="<%= character ? character.dex : 10 %>"></div>
+      <div class="form-group"><label>APP</label><input id="stat-app" class="stat-input" type="number" name="app" min="2" max="18" value="<%= character ? character.app : 10 %>"></div>
+      <div class="form-group"><label>SIZ</label><input id="stat-siz" class="stat-input" type="number" name="siz" min="2" max="18" value="<%= character ? character.siz : 10 %>"></div>
+      <div class="form-group"><label>INT</label><input id="stat-int" class="stat-input" type="number" name="int_val" min="2" max="18" value="<%= character ? character.int_val : 10 %>"></div>
+      <div class="form-group"><label>EDU</label><input id="stat-edu" class="stat-input" type="number" name="edu" min="2" max="18" value="<%= character ? character.edu : 12 %>"></div>
+    </div>
+
+    <div class="grid-4" style="margin-top:0.75rem;">
+      <div class="stat-box"><div class="stat-label">最大HP</div><div id="d-hp-max" class="stat-value">10</div></div>
+      <div class="stat-box"><div class="stat-label">最大MP</div><div id="d-mp-max" class="stat-value">10</div></div>
+      <div class="stat-box"><div class="stat-label">初期SAN</div><div id="d-san-init" class="stat-value">50</div></div>
+      <div class="stat-box"><div class="stat-label">アイデア</div><div id="d-ide" class="stat-value">50</div></div>
+      <div class="stat-box"><div class="stat-label">幸運</div><div id="d-luck" class="stat-value">50</div></div>
+      <div class="stat-box"><div class="stat-label">知識</div><div id="d-know" class="stat-value">60</div></div>
+      <div class="stat-box"><div class="stat-label">DB</div><div id="d-db" class="stat-value">±0</div></div>
+      <div class="stat-box"><div class="stat-label">不定の狂気</div><div id="d-indefinite" class="stat-value">10</div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="flex-between">
+      <h2>技能</h2>
+      <button type="button" id="add-custom-skill-btn" class="btn btn-secondary btn-sm">＋ カスタム技能を追加</button>
+    </div>
+
+    <div class="points-summary">
+      <span>職業P上限: <strong id="job-points-max">0</strong>（残り: <strong id="job-points-rem">0</strong>）</span>
+      <span>興味P上限: <strong id="interest-points-max">0</strong>（残り: <strong id="interest-points-rem">0</strong>）</span>
+    </div>
+
+    <div style="overflow-x:auto;">
+      <table>
+        <thead>
+          <tr>
+            <th>カテゴリ</th>
+            <th>技能名</th>
+            <th style="width:70px;">初期値</th>
+            <th style="width:55px;">職業</th>
+            <th style="width:75px;">職業P</th>
+            <th style="width:75px;">興味P</th>
+            <th style="width:75px;">その他</th>
+            <th style="width:60px;">合計</th>
+          </tr>
+        </thead>
+        <tbody id="skills-tbody">
+          <% skills.forEach((s, idx) => { %>
+            <tr class="skill-row">
+              <td>
+                <input type="hidden" name="skills[<%= idx %>][category]" value="<%= s.category %>">
+                <span class="badge"><%= s.category %></span>
+              </td>
+              <td>
+                <input type="hidden" name="skills[<%= idx %>][skillName]" value="<%= s.skill_name %>">
+                <input type="hidden" name="skills[<%= idx %>][isCustom]" value="<%= s.is_custom ? 'true' : 'false' %>">
+                <%= s.skill_name %>
+              </td>
+              <td><input type="number" class="skill-base" name="skills[<%= idx %>][baseValue]" value="<%= s.base_value %>" min="0" max="100"></td>
+              <td style="text-align:center;"><input type="checkbox" class="skill-is-job" name="skills[<%= idx %>][isJobSkill]" <%= s.is_job_skill ? 'checked' : '' %>></td>
+              <td><input type="number" class="skill-job" name="skills[<%= idx %>][jobPoints]" value="<%= s.job_points %>" min="0" max="99"></td>
+              <td><input type="number" class="skill-interest" name="skills[<%= idx %>][interestPoints]" value="<%= s.interest_points %>" min="0" max="99"></td>
+              <td><input type="number" class="skill-other" name="skills[<%= idx %>][otherPoints]" value="<%= s.other_points %>" min="-99" max="99"></td>
+              <td class="skill-total" style="font-weight:700;"><%= s.base_value + s.job_points + s.interest_points + s.other_points %></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div style="display:flex; gap:1rem; justify-content:flex-end;">
+    <a href="/arkham" class="btn btn-secondary">キャンセル</a>
+    <button type="submit" class="btn">保存する</button>
+  </div>
+</form>
+
+<script src="/js/arkham_character_form.js"></script>
+</main>
+</body>
+</html>

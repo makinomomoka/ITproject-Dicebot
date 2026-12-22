@@ -1,0 +1,95 @@
+<%- include('_header', { title: room.name }) %>
+
+<div
+  id="room-config"
+  data-room-id="<%= room.id %>"
+  data-csrf-token="<%= csrfToken %>"
+  data-character-id="<%= activeCharacter ? activeCharacter.id : '' %>"
+  data-last-log-id="<%= logs.length > 0 ? logs[logs.length - 1].id : 0 %>"
+></div>
+
+<div class="card flex-between">
+  <div>
+    <h2 style="border:none; margin:0; padding:0;"><%= room.name %></h2>
+    <span class="text-muted">招待コード: </span><span class="badge"><%= room.invite_code %></span>
+  </div>
+  <a href="/arkham" class="btn btn-secondary btn-sm">ダッシュボードへ戻る</a>
+</div>
+
+<div class="room-layout">
+  <div>
+    <section class="card">
+      <h3>参加探索者</h3>
+      <% if (participants.length === 0) { %>
+        <p class="text-muted">まだ参加者がいません。</p>
+      <% } else { %>
+        <table>
+          <thead>
+            <tr>
+              <th>探索者</th>
+              <th>HP / MP / SAN</th>
+            </tr>
+          </thead>
+          <tbody>
+            <% participants.forEach(p => { %>
+              <tr>
+                <td>
+                  <a href="/arkham/characters/<%= p.character_id %>"><strong><%= p.character_name %></strong></a>
+                  <div class="text-muted" style="font-size:0.78rem;"><%= p.display_name %></div>
+                </td>
+                <td><%= p.hp_current %>/<%= p.hp_max %> | <%= p.mp_current %>/<%= p.mp_max %> | <%= p.san_current %></td>
+              </tr>
+            <% }) %>
+          </tbody>
+        </table>
+      <% } %>
+    </section>
+
+    <section class="card">
+      <h3>手動 CCB 判定</h3>
+      <form id="manual-roll-form" style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+        <input type="text" id="manual-skill-name" placeholder="技能名（例: 目星）" style="flex:2; min-width:120px;" required>
+        <input type="number" id="manual-target" placeholder="目標値" min="1" max="100" value="50" style="flex:1; min-width:75px;" required>
+        <button type="submit" class="btn btn-sm">判定</button>
+      </form>
+    </section>
+
+    <% if (activeCharacter) { %>
+      <section class="card">
+        <h3><%= activeCharacter.name %> の技能ロール</h3>
+        <div style="display:flex; flex-wrap:wrap; gap:0.4rem;">
+          <% activeCharacter.skills.forEach(s => {
+            const total = s.base_value + s.job_points + s.interest_points + s.other_points;
+          %>
+            <button
+              type="button"
+              class="btn btn-secondary btn-sm roll-btn"
+              data-skill-name="<%= s.skill_name %>"
+              data-target="<%= total %>"
+            >
+              <%= s.skill_name %> (<%= total %>)
+            </button>
+          <% }) %>
+        </div>
+      </section>
+    <% } %>
+  </div>
+
+  <section class="card">
+    <h3>判定ログ</h3>
+    <div id="dice-log-list" class="dice-log-list">
+      <% logs.forEach(log => { %>
+        <div class="dice-log-item" data-log-id="<%= log.id %>">
+          <span class="text-muted" style="margin-right:0.5rem;">[<%= new Date(log.created_at).toLocaleTimeString('ja-JP') %>]</span>
+          <span class="result-<%= log.result_label %>"><%= log.message %></span>
+        </div>
+      <% }) %>
+    </div>
+  </section>
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script src="/js/arkham_room.js"></script>
+</main>
+</body>
+</html>

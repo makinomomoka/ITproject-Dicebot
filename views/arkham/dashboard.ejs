@@ -1,0 +1,100 @@
+<%- include('_header', { title: 'ダッシュボード' }) %>
+
+<div class="grid-2">
+  <section class="card">
+    <div class="flex-between">
+      <h2>探索者一覧</h2>
+      <a href="/arkham/characters/new" class="btn btn-sm">＋ 新規作成</a>
+    </div>
+
+    <form action="/arkham" method="GET" style="display:flex; gap:0.5rem; margin-bottom:1rem;">
+      <input type="text" name="q" value="<%= keyword %>" placeholder="名前・職業で検索...">
+      <button type="submit" class="btn btn-secondary btn-sm">検索</button>
+    </form>
+
+    <% if (characters.length === 0) { %>
+      <p class="text-muted">登録されている探索者はいません。</p>
+    <% } else { %>
+      <table>
+        <thead>
+          <tr>
+            <th>名前</th>
+            <th>職業</th>
+            <th>HP / MP / SAN</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          <% characters.forEach(c => { %>
+            <tr>
+              <td><a href="/arkham/characters/<%= c.id %>"><strong><%= c.name %></strong></a></td>
+              <td><%= c.occupation || '-' %></td>
+              <td><%= c.hp_current %>/<%= c.hp_max %> | <%= c.mp_current %>/<%= c.mp_max %> | <%= c.san_current %></td>
+              <td><a href="/arkham/characters/<%= c.id %>/edit" class="btn btn-secondary btn-sm">編集</a></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    <% } %>
+  </section>
+
+  <section class="card">
+    <h2>セッションルーム</h2>
+
+    <form action="/arkham/rooms" method="POST" style="margin-bottom:1.25rem;">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <div class="form-group">
+        <label for="room-name">新しいルームを作成</label>
+        <div style="display:flex; gap:0.5rem;">
+          <input type="text" id="room-name" name="name" placeholder="例: 悪霊の家" required>
+          <button type="submit" class="btn btn-sm">作成</button>
+        </div>
+      </div>
+    </form>
+
+    <form action="/arkham/rooms/join" method="POST" style="margin-bottom:1.25rem;">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <div class="form-group">
+        <label>招待コードで参加</label>
+        <input type="text" name="inviteCode" placeholder="招待コード（8桁）" required style="margin-bottom:0.5rem;">
+        <div style="display:flex; gap:0.5rem;">
+          <select name="characterId" required>
+            <option value="">参加する探索者を選択</option>
+            <% characters.forEach(c => { %>
+              <option value="<%= c.id %>"><%= c.name %></option>
+            <% }) %>
+          </select>
+          <button type="submit" class="btn btn-secondary btn-sm">参加</button>
+        </div>
+      </div>
+    </form>
+
+    <h3>参加中のルーム</h3>
+    <% if (rooms.length === 0) { %>
+      <p class="text-muted">参加中のルームはありません。</p>
+    <% } else { %>
+      <table>
+        <thead>
+          <tr>
+            <th>ルーム名</th>
+            <th>招待コード</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          <% rooms.forEach(r => { %>
+            <tr>
+              <td><%= r.name %></td>
+              <td><span class="badge"><%= r.invite_code %></span></td>
+              <td><a href="/arkham/rooms/<%= r.id %>" class="btn btn-sm">入室</a></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    <% } %>
+  </section>
+</div>
+
+</main>
+</body>
+</html>

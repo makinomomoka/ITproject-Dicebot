@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title><%= typeof title !== 'undefined' ? title + ' | Arkham Roller' : 'Arkham Roller' %></title>
+  <link rel="stylesheet" href="/css/arkham.css">
+</head>
+<body>
+  <header class="arkham-header">
+    <a href="/arkham" class="arkham-brand">Arkham Roller</a>
+    <nav class="arkham-nav">
+      <% if (currentUser) { %>
+        <span class="text-muted"><%= currentUser.displayName %></span>
+        <a href="/arkham">ダッシュボード</a>
+        <a href="/arkham/characters/new">新規探索者</a>
+        <form action="/arkham/logout" method="POST" class="inline-form">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <button type="submit" class="btn btn-secondary btn-sm">ログアウト</button>
+        </form>
+      <% } else { %>
+        <a href="/arkham/login">ログイン</a>
+        <a href="/arkham/register">新規登録</a>
+      <% } %>
+    </nav>
+  </header>
+  <main class="container">
