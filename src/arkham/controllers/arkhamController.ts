@@ -3,7 +3,7 @@ import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
 import { SKILL_PRESETS } from '../constants/skills';
 import { calculateDerivedStats, clampStat } from '../services/calcService';
-import { rollCCB } from '../services/diceService';
+import { rollCcb, rollCustomDice } from '../services/diceService';
 import { emitNewDiceLog } from '../services/roomSocket';
 import 'express-session';
 import {
@@ -22,6 +22,8 @@ import {
   findRoomParticipants,
   createDiceLog,
   findDiceLogsAfterId,
+  updateCharacterStatus,
+  addParticipantToRoom,
   CharacterSkillInput,
 } from '../models/arkhamModels';
 
@@ -467,16 +469,22 @@ export async function showRoom(req: Request, res: Response, next: NextFunction):
       findDiceLogsAfterId(roomId, 0),
     ]);
 
-    const myParticipant = participants.find((p) => p.user_id === userId);
-    const activeCharacter = myParticipant
-      ? await findCharacterById(myParticipant.character_id)
-      : null;
+    // ルームに参加している自分の探索者をすべて技能付きで取得
+    const myParticipantRows = participants.filter((p) => p.user_id === userId);
+    const myRoomCharacters = [];
+    for (const p of myParticipantRows) {
+      const charWithSkills = await findCharacterById(p.character_id);
+      if (charWithSkills) {
+        myRoomCharacters.push(charWithSkills);
+      }
+    }
 
     res.render('arkham/room', {
       room,
       participants,
       myCharacters,
-      activeCharacter,
+      myRoomCharacters,
+      activeCharacter: myRoomCharacters[0] || null,
       logs,
     });
   } catch (error) {
@@ -484,8 +492,29 @@ export async function showRoom(req: Request, res: Response, next: NextFunction):
   }
 }
 
+export async function handleAddRoomParticipant(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const roomId = Number(req.params.id);
+    const userId = req.session.arkhamUserId!;
+    const characterId = Number(req.body.characterId);
+
+    if (Number.isInteger(characterId) && characterId > 0) {
+      const character = await findCharacterById(characterId);
+      if (!character || character.user_id !== userId) {
+        res.status(403).send('自身の探索者を選択してください');
+        return;
+      }
+      await addParticipantToRoom(roomId, userId, characterId);
+    }
+
+    res.redirect(`/arkham/rooms/${roomId}`);
+  } catch (error) {
+    next(error);
+  }
+}
+
 // ------------------------------
-// 5. API（ダイス判定・ポーリング差分取得）
+// 5. API（ダイス判定・自由ダイス・ステータス更新・ポーリング差分取得）
 // ------------------------------
 export async function apiRollDice(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
@@ -500,14 +529,20 @@ export async function apiRollDice(req: Request, res: Response, next: NextFunctio
       return;
     }
 
-    const result = rollCCB(skillName, target);
+    let characterName: string | null = null;
+    if (characterId && Number.isInteger(characterId)) {
+      const character = await findCharacterById(characterId);
+      if (character) characterName = character.name;
+    }
+
+    const result = rollCcb(skillName, target, characterName);
     const log = await createDiceLog({
       roomId,
       characterId: characterId && Number.isInteger(characterId) ? characterId : null,
       userId,
-      command: result.command,
-      rollValue: result.rollValue,
-      targetValue: result.targetValue,
+      command: result.expression,
+      rollValue: result.rolled,
+      targetValue: result.target,
       resultLabel: result.resultLabel,
       message: result.message,
     });
@@ -517,6 +552,71 @@ export async function apiRollDice(req: Request, res: Response, next: NextFunctio
     res.json({ status: 'ok', log });
   } catch (error) {
     next(error);
+  }
+}
+
+export async function apiRollCustomDice(req: Request, res: Response): Promise<void> {
+  try {
+    const roomId = Number(req.params.id);
+    const userId = req.session.arkhamUserId!;
+    const expression = String(req.body.expression ?? '');
+    const characterId = req.body.characterId ? Number(req.body.characterId) : null;
+
+    let characterName: string | null = null;
+    if (characterId && Number.isInteger(characterId)) {
+      const character = await findCharacterById(characterId);
+      if (character) characterName = character.name;
+    }
+
+    const result = rollCustomDice(expression, characterName);
+    const log = await createDiceLog({
+      roomId,
+      characterId: characterId && Number.isInteger(characterId) ? characterId : null,
+      userId,
+      command: result.expression,
+      rollValue: result.rolled,
+      targetValue: 0,
+      resultLabel: '通常',
+      message: result.message,
+    });
+
+    emitNewDiceLog(roomId, log);
+
+    res.json({ status: 'ok', log });
+  } catch (err: any) {
+    res.status(400).json({ status: 'error', message: err?.message || 'ダイス判定に失敗しました' });
+  }
+}
+
+export async function apiUpdateCharacterStatus(req: Request, res: Response): Promise<void> {
+  try {
+    const characterId = Number(req.params.id);
+    const userId = req.session.arkhamUserId!;
+    const hpCurrent = Number(req.body.hpCurrent);
+    const mpCurrent = Number(req.body.mpCurrent);
+    const sanCurrent = Number(req.body.sanCurrent);
+
+    if (![hpCurrent, mpCurrent, sanCurrent].every(Number.isFinite)) {
+      res.status(400).json({ status: 'error', message: '数値を入力してください' });
+      return;
+    }
+
+    const updated = await updateCharacterStatus(
+      characterId,
+      userId,
+      hpCurrent,
+      mpCurrent,
+      sanCurrent
+    );
+    if (!updated) {
+      res.status(403).json({ status: 'error', message: 'この探索者を更新する権限がありません' });
+      return;
+    }
+
+    res.json({ status: 'ok', character: updated });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ status: 'error', message: 'ステータスの更新に失敗しました' });
   }
 }
 

@@ -19,7 +19,10 @@ import {
   handleCreateRoom,
   handleJoinRoom,
   showRoom,
+  handleAddRoomParticipant,
   apiRollDice,
+  apiRollCustomDice,
+  apiUpdateCharacterStatus,
   apiGetLogs,
 } from '../controllers/arkhamController';
 
@@ -49,7 +52,10 @@ arkhamRouter.post('/arkham/characters/:id/delete', requireAuthPage, verifyCsrfTo
 arkhamRouter.post('/arkham/rooms', requireAuthPage, verifyCsrfToken, handleCreateRoom);
 arkhamRouter.post('/arkham/rooms/join', requireAuthPage, verifyCsrfToken, handleJoinRoom);
 arkhamRouter.get('/arkham/rooms/:id', requireAuthPage, showRoom);
+arkhamRouter.post('/arkham/rooms/:id/participants', requireAuthPage, verifyCsrfToken, handleAddRoomParticipant);
 
-// API（ダイス判定・3秒ポーリング用）
+// API（ダイス判定・自由ダイス・ステータス更新・3秒ポーリング用）
 arkhamRouter.post('/api/arkham/rooms/:id/dice', requireAuthApi, verifyCsrfToken, apiRollDice);
+arkhamRouter.post('/api/arkham/rooms/:id/custom-dice', requireAuthApi, verifyCsrfToken, apiRollCustomDice);
+arkhamRouter.post('/api/arkham/characters/:id/status', requireAuthApi, verifyCsrfToken, apiUpdateCharacterStatus);
 arkhamRouter.get('/api/arkham/rooms/:id/logs', requireAuthApi, apiGetLogs);

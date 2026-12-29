@@ -1,6 +1,5 @@
 import { pool } from '../../../db';
 import { BaseStats, DerivedStats } from '../services/calcService';
-
 // ------------------------------
 // 型定義
 // ------------------------------
@@ -429,4 +428,52 @@ export async function findDiceLogsAfterId(roomId: number, afterId: number): Prom
     [roomId, afterId]
   );
   return result.rows;
+}
+
+/**
+ * 探索者のHP・MP・SANを更新（所有者のみ）
+ */
+export async function updateCharacterStatus(
+  characterId: number,
+  userId: number,
+  hpCurrent: number,
+  mpCurrent: number,
+  sanCurrent: number
+) {
+  const result = await pool.query(
+    `UPDATE arkham_characters
+     SET hp_current = $1, mp_current = $2, san_current = $3, updated_at = NOW()
+     WHERE id = $4 AND user_id = $5
+     RETURNING id, hp_current, mp_current, san_current, hp_max, mp_max, san_init`,
+    [hpCurrent, mpCurrent, sanCurrent, characterId, userId]
+  );
+  return result.rows[0] || null;
+}
+
+/**
+ * 参加済みルームに探索者を追加（KP・PL共通）
+ */
+export async function addParticipantToRoom(
+  roomId: number,
+  userId: number,
+  characterId: number
+) {
+  // 既に参加済みか確認
+  const existing = await pool.query(
+    `SELECT * FROM arkham_room_participants
+     WHERE room_id = $1 AND character_id = $2`,
+    [roomId, characterId]
+  );
+  if (existing.rows.length > 0) {
+    return existing.rows[0];
+  }
+
+  // 未参加なら追加
+  const result = await pool.query(
+    `INSERT INTO arkham_room_participants (room_id, user_id, character_id)
+     VALUES ($1, $2, $3)
+     RETURNING *`,
+    [roomId, userId, characterId]
+  );
+  return result.rows[0] || null;
 }
