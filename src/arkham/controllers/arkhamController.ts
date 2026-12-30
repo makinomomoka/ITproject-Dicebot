@@ -32,6 +32,7 @@ import {
   addParticipantToRoom,
   deleteRoom,
   removeParticipantFromRoom,
+  leaveRoom,
   CharacterSkillInput,
 } from '../models/arkhamModels';
 
@@ -455,7 +456,7 @@ export async function handleJoinRoom(req: Request, res: Response, next: NextFunc
       return;
     }
 
-await joinRoom(room.id, userId, characterId);
+    await joinRoom(room.id, userId, characterId);
 
     emitParticipantAdded(room.id, {
       userId,
@@ -470,7 +471,7 @@ await joinRoom(room.id, userId, characterId);
     });
 
     res.redirect(`/arkham/rooms/${room.id}`);
-    } catch (error) {
+  } catch (error) {
     next(error);
   }
 }
@@ -520,7 +521,7 @@ export async function handleAddRoomParticipant(req: Request, res: Response, next
     const userId = req.session.arkhamUserId!;
     const characterId = Number(req.body.characterId);
 
-if (Number.isInteger(characterId) && characterId > 0) {
+    if (Number.isInteger(characterId) && characterId > 0) {
       const character = await findCharacterById(characterId);
       if (!character || character.user_id !== userId) {
         res.status(403).send('自身の探索者を選択してください');
@@ -542,7 +543,7 @@ if (Number.isInteger(characterId) && characterId > 0) {
     }
 
     res.redirect(`/arkham/rooms/${roomId}`);
-    } catch (error) {
+  } catch (error) {
     next(error);
   }
 }
@@ -598,6 +599,33 @@ export async function handleRemoveRoomParticipant(
 
     emitParticipantRemoved(roomId, { characterId });
     res.redirect(`/arkham/rooms/${roomId}`);
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function handleLeaveRoom(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const roomId = Number(req.params.id);
+    const userId = req.session.arkhamUserId!;
+
+    if (!Number.isInteger(roomId) || roomId <= 0) {
+      res.status(400).send('不正なルームIDです');
+      return;
+    }
+
+    const removedCharacterIds = await leaveRoom(roomId, userId);
+
+    // リアルタイムで他ユーザーの画面からも外した探索者カードを消す
+    removedCharacterIds.forEach((characterId) => {
+      emitParticipantRemoved(roomId, { characterId });
+    });
+
+    res.redirect('/arkham');
   } catch (error) {
     next(error);
   }

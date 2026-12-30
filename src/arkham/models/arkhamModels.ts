@@ -543,3 +543,22 @@ export async function removeParticipantFromRoom(
   );
   return (result.rowCount ?? 0) > 0;
 }
+
+/**
+ * 参加者がルームから退出する（そのユーザーがルームに参加させている全探索者を外す）
+ * ※ ルーム本体と過去の判定ログは残る。作成者は退出不可（削除を使う）
+ */
+export async function leaveRoom(roomId: number, userId: number): Promise<number[]> {
+  const result = await pool.query(
+    `DELETE FROM arkham_room_participants p
+     USING arkham_rooms r
+     WHERE p.room_id = r.id
+       AND p.room_id = $1
+       AND p.user_id = $2
+       AND r.creator_id <> $2
+     RETURNING p.character_id`,
+    [roomId, userId]
+  );
+
+  return result.rows.map((row) => Number(row.character_id));
+}

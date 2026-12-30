@@ -21,6 +21,7 @@ import {
   showRoom,
   handleAddRoomParticipant,
   handleDeleteRoom,
+  handleLeaveRoom,
   handleRemoveRoomParticipant,
   apiRollDice,
   apiRollCustomDice,
@@ -55,6 +56,7 @@ arkhamRouter.post('/arkham/rooms', requireAuthPage, verifyCsrfToken, handleCreat
 arkhamRouter.post('/arkham/rooms/join', requireAuthPage, verifyCsrfToken, handleJoinRoom);
 arkhamRouter.get('/arkham/rooms/:id', requireAuthPage, showRoom);
 arkhamRouter.post('/arkham/rooms/:id/delete', requireAuthPage, verifyCsrfToken, handleDeleteRoom);
+arkhamRouter.post('/arkham/rooms/:id/leave', requireAuthPage, verifyCsrfToken, handleLeaveRoom);
 arkhamRouter.post('/arkham/rooms/:id/participants', requireAuthPage, verifyCsrfToken, handleAddRoomParticipant);
 arkhamRouter.post(
   '/arkham/rooms/:id/participants/:characterId/delete',
