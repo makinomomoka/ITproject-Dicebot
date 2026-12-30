@@ -1,0 +1,68 @@
+<%- include('_header', { title: character.name }) %>
+
+<div class="card">
+  <div class="flex-between">
+    <div>
+      <h2 style="border:none; margin:0; padding:0;"><%= character.name %></h2>
+      <p class="text-muted" style="margin:0.25rem 0 0;"><%= character.occupation || '職業未設定' %></p>
+    </div>
+    <% if (isOwner) { %>
+      <div style="display:flex; gap:0.5rem;">
+        <a href="/arkham/characters/<%= character.id %>/edit" class="btn btn-secondary btn-sm">編集</a>
+        <form action="/arkham/characters/<%= character.id %>/delete" method="POST" class="inline-form" onsubmit="return confirm('本当に削除しますか？');">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <button type="submit" class="btn btn-danger btn-sm">削除</button>
+        </form>
+      </div>
+    <% } %>
+  </div>
+
+  <div class="grid-4" style="margin-top:1rem;">
+    <div class="stat-box"><div class="stat-label">HP</div><div class="stat-value"><%= character.hp_current %> / <%= character.hp_max %></div></div>
+    <div class="stat-box"><div class="stat-label">MP</div><div class="stat-value"><%= character.mp_current %> / <%= character.mp_max %></div></div>
+    <div class="stat-box"><div class="stat-label">SAN</div><div class="stat-value"><%= character.san_current %> / <%= character.san_init %></div></div>
+    <div class="stat-box"><div class="stat-label">DB</div><div class="stat-value"><%= character.db %></div></div>
+    <div class="stat-box"><div class="stat-label">STR</div><div class="stat-value"><%= character.str %></div></div>
+    <div class="stat-box"><div class="stat-label">CON</div><div class="stat-value"><%= character.con %></div></div>
+    <div class="stat-box"><div class="stat-label">POW</div><div class="stat-value"><%= character.pow %></div></div>
+    <div class="stat-box"><div class="stat-label">DEX</div><div class="stat-value"><%= character.dex %></div></div>
+    <div class="stat-box"><div class="stat-label">APP</div><div class="stat-value"><%= character.app %></div></div>
+    <div class="stat-box"><div class="stat-label">SIZ</div><div class="stat-value"><%= character.siz %></div></div>
+    <div class="stat-box"><div class="stat-label">INT</div><div class="stat-value"><%= character.int_val %></div></div>
+    <div class="stat-box"><div class="stat-label">EDU</div><div class="stat-value"><%= character.edu %></div></div>
+  </div>
+</div>
+
+<div class="card">
+  <h3>技能一覧</h3>
+  <table>
+    <thead>
+      <tr>
+        <th>カテゴリ</th>
+        <th>技能名</th>
+        <th>初期値</th>
+        <th>職業P</th>
+        <th>興味P</th>
+        <th>その他</th>
+        <th>合計</th>
+      </tr>
+    </thead>
+    <tbody>
+      <% character.skills.forEach(s => { %>
+        <tr>
+          <td><span class="badge"><%= s.category %></span></td>
+          <td><%= s.skill_name %></td>
+          <td><%= s.base_value %></td>
+          <td><%= s.job_points %></td>
+          <td><%= s.interest_points %></td>
+          <td><%= s.other_points %></td>
+          <td><strong><%= s.base_value + s.job_points + s.interest_points + s.other_points %></strong></td>
+        </tr>
+      <% }) %>
+    </tbody>
+  </table>
+</div>
+
+</main>
+</body>
+</html>

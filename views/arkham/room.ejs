@@ -1,0 +1,167 @@
+<%- include('_header', { title: room.name }) %>
+
+<div
+  id="room-config"
+  data-room-id="<%= room.id %>"
+  data-csrf-token="<%= csrfToken %>"
+  data-last-log-id="<%= logs.length > 0 ? Math.max(...logs.map(l => l.id)) : 0 %>"
+></div>
+
+<div class="card flex-between" style="flex-wrap:wrap; gap:0.5rem;">
+  <div>
+    <h2 style="border:none; margin:0; padding:0;"><%= room.name %></h2>
+    <span class="text-muted">招待コード: </span><span class="badge"><%= room.invite_code %></span>
+  </div>
+  <div style="display:flex; gap:0.5rem; align-items:center;">
+    <% if (currentUser && room.creator_id === currentUser.id) { %>
+      <form
+        action="/arkham/rooms/<%= room.id %>/delete"
+        method="POST"
+        onsubmit="return confirm('このルームを削除しますか？参加者と判定ログもすべて削除されます。');"
+        style="margin:0;"
+      >
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <button type="submit" class="btn btn-danger btn-sm">ルーム削除</button>
+      </form>
+    <% } %>
+    <a href="/arkham" class="btn btn-secondary btn-sm">ダッシュボードへ戻る</a>
+  </div>
+</div>
+
+<div class="room-layout" style="grid-template-columns: 1fr 1.2fr;">
+  <!-- 左側：ダイス操作・探索者管理 -->
+  <div>
+    <!-- 探索者・技能プルダウン判定 -->
+    <section class="card">
+      <h3>ダイス判定（CCB）</h3>
+
+      <% if (myRoomCharacters && myRoomCharacters.length > 0) { %>
+        <div class="form-group">
+          <label for="active-character-select">判定する探索者</label>
+          <select id="active-character-select">
+            <% myRoomCharacters.forEach(c => { %>
+              <option value="<%= c.id %>"><%= c.name %></option>
+            <% }) %>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="skill-select">技能を選択</label>
+          <div style="display:flex; gap:0.5rem;">
+            <select id="skill-select" style="flex:1;"></select>
+            <button type="button" id="roll-selected-skill-btn" class="btn btn-sm">判定</button>
+          </div>
+        </div>
+      <% } else { %>
+        <p class="text-muted">下の「探索者を後から追加」から自分の探索者を参加させると、技能プルダウンから判定できます。</p>
+      <% } %>
+
+      <hr style="border:none; border-top:1px solid var(--border); margin:1rem 0;">
+
+      <h4>自由ダイス（1d10, 2d6+3 など）</h4>
+      <form id="custom-dice-form" style="display:flex; gap:0.5rem;">
+        <input type="text" id="custom-dice-expression" placeholder="例: 1d10 / 2d6+3 / 1d100" required>
+        <button type="submit" class="btn btn-secondary btn-sm">振る</button>
+      </form>
+    </section>
+
+    <!-- 参加探索者 & 自分の探索者のHP/MP/SAN自由操作 -->
+    <section class="card">
+      <h3>参加探索者</h3>
+      <% if (participants.length === 0) { %>
+        <p id="no-participants-msg" class="text-muted">まだ参加者がいません。</p>
+      <% } %>
+      <div id="participants-list" style="display:flex; flex-direction:column; gap:0.75rem;">
+        <% participants.forEach(p => {
+          const isMine = currentUser && p.user_id === currentUser.id;
+          const isCreator = currentUser && room.creator_id === currentUser.id;
+          const canRemove = isMine || isCreator;
+        %>
+          <div class="stat-box" data-participant-character-id="<%= p.character_id %>" style="text-align:left; padding:0.75rem;">
+            <div class="flex-between" style="gap:0.5rem; align-items:center;">
+              <div>
+                <a href="/arkham/characters/<%= p.character_id %>"><strong><%= p.character_name %></strong></a>
+                <span class="text-muted" style="font-size:0.78rem; margin-left:0.4rem;">(<%= p.display_name %>)</span>
+              </div>
+              <% if (canRemove) { %>
+                <form
+                  action="/arkham/rooms/<%= room.id %>/participants/<%= p.character_id %>/delete"
+                  method="POST"
+                  onsubmit="return confirm('「<%= p.character_name %>」をこのルームから外しますか？（過去の判定ログは残ります）');"
+                  style="margin:0;"
+                >
+                  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                  <button type="submit" class="btn btn-danger btn-sm">外す</button>
+                </form>
+              <% } %>
+            </div>
+
+            <% if (isMine) { %>
+              <form class="status-update-form" data-character-id="<%= p.character_id %>" style="display:flex; gap:0.5rem; align-items:end; margin-top:0.5rem; flex-wrap:wrap;">
+                <div style="width:72px;">
+                  <label style="font-size:0.75rem; color:var(--muted);">HP (<%= p.hp_max %>)</label>
+                  <input type="number" name="hpCurrent" value="<%= p.hp_current %>">
+                </div>
+                <div style="width:72px;">
+                  <label style="font-size:0.75rem; color:var(--muted);">MP (<%= p.mp_max %>)</label>
+                  <input type="number" name="mpCurrent" value="<%= p.mp_current %>">
+                </div>
+                <div style="width:72px;">
+                  <label style="font-size:0.75rem; color:var(--muted);">SAN</label>
+                  <input type="number" name="sanCurrent" value="<%= p.san_current %>">
+                </div>
+                <button type="submit" class="btn btn-sm">更新</button>
+                <span class="status-msg text-muted" style="font-size:0.78rem;"></span>
+              </form>
+            <% } else { %>
+              <div
+                data-status-character-id="<%= p.character_id %>"
+                style="margin-top:0.35rem; font-size:0.88rem;"
+              >
+                HP <%= p.hp_current %>/<%= p.hp_max %> | MP <%= p.mp_current %>/<%= p.mp_max %> | SAN <%= p.san_current %>
+              </div>
+            <% } %>
+          </div>
+        <% }) %>
+      </div>
+
+      <!-- 後から探索者を追加（KP・PL共通） -->
+      <hr style="border:none; border-top:1px solid var(--border); margin:1rem 0;">
+      <h4>探索者を後から追加</h4>
+      <form action="/arkham/rooms/<%= room.id %>/participants" method="POST" style="display:flex; gap:0.5rem;">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <select name="characterId" required>
+          <option value="">追加する探索者を選択</option>
+          <% (myCharacters || []).forEach(c => { %>
+            <option value="<%= c.id %>"><%= c.name %></option>
+          <% }) %>
+        </select>
+        <button type="submit" class="btn btn-secondary btn-sm">追加</button>
+      </form>
+    </section>
+  </div>
+
+  <!-- 右側：判定ログ（新しいものが上） -->
+  <section class="card">
+    <h3>判定ログ（新着が上）</h3>
+    <div id="dice-log-list" class="dice-log-list" style="max-height: 680px;">
+      <% [...logs].reverse().forEach(log => { %>
+        <div class="dice-log-item" data-log-id="<%= log.id %>">
+          <span class="text-muted" style="margin-right:0.5rem;">[<%= new Date(log.created_at).toLocaleTimeString('ja-JP') %>]</span>
+          <span class="result-<%= log.result_label %>"><%= log.message %></span>
+        </div>
+      <% }) %>
+    </div>
+  </section>
+</div>
+
+<!-- 探索者ごとの技能データをJSへ渡す -->
+<script id="my-room-characters-data" type="application/json">
+<%- JSON.stringify(myRoomCharacters || []) %>
+</script>
+
+<script src="/socket.io/socket.io.js"></script>
+<script src="/js/arkham_room.js"></script>
+</main>
+</body>
+</html>
