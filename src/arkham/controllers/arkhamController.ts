@@ -4,7 +4,13 @@ import crypto from 'crypto';
 import { SKILL_PRESETS } from '../constants/skills';
 import { calculateDerivedStats, clampStat } from '../services/calcService';
 import { rollCcb, rollCustomDice } from '../services/diceService';
-import { emitNewDiceLog } from '../services/roomSocket';
+import {
+  emitNewDiceLog,
+  emitCharacterStatusUpdated,
+  emitParticipantAdded,
+  emitParticipantRemoved,
+  emitRoomDeleted,
+} from '../services/roomSocket';
 import 'express-session';
 import {
   findUserByEmail,
@@ -24,6 +30,8 @@ import {
   findDiceLogsAfterId,
   updateCharacterStatus,
   addParticipantToRoom,
+  deleteRoom,
+  removeParticipantFromRoom,
   CharacterSkillInput,
 } from '../models/arkhamModels';
 
@@ -206,13 +214,14 @@ export async function showDashboard(req: Request, res: Response, next: NextFunct
   try {
     const userId = req.session.arkhamUserId!;
     const keyword = String(req.query.q ?? '').trim();
+    const roomKeyword = String(req.query.roomQ ?? '').trim();
 
     const [characters, rooms] = await Promise.all([
       findCharactersByUser(userId, keyword),
-      findRoomsByUser(userId),
+      findRoomsByUser(userId, roomKeyword),
     ]);
 
-    res.render('arkham/dashboard', { characters, rooms, keyword });
+    res.render('arkham/dashboard', { characters, rooms, keyword, roomKeyword });
   } catch (error) {
     next(error);
   }
@@ -446,9 +455,22 @@ export async function handleJoinRoom(req: Request, res: Response, next: NextFunc
       return;
     }
 
-    await joinRoom(room.id, userId, characterId);
+await joinRoom(room.id, userId, characterId);
+
+    emitParticipantAdded(room.id, {
+      userId,
+      characterId: character.id,
+      characterName: character.name,
+      displayName: req.session.arkhamDisplayName ?? '探索者',
+      hpCurrent: character.hp_current,
+      hpMax: character.hp_max,
+      mpCurrent: character.mp_current,
+      mpMax: character.mp_max,
+      sanCurrent: character.san_current,
+    });
+
     res.redirect(`/arkham/rooms/${room.id}`);
-  } catch (error) {
+    } catch (error) {
     next(error);
   }
 }
@@ -498,15 +520,83 @@ export async function handleAddRoomParticipant(req: Request, res: Response, next
     const userId = req.session.arkhamUserId!;
     const characterId = Number(req.body.characterId);
 
-    if (Number.isInteger(characterId) && characterId > 0) {
+if (Number.isInteger(characterId) && characterId > 0) {
       const character = await findCharacterById(characterId);
       if (!character || character.user_id !== userId) {
         res.status(403).send('自身の探索者を選択してください');
         return;
       }
       await addParticipantToRoom(roomId, userId, characterId);
+
+      emitParticipantAdded(roomId, {
+        userId,
+        characterId: character.id,
+        characterName: character.name,
+        displayName: req.session.arkhamDisplayName ?? '探索者',
+        hpCurrent: character.hp_current,
+        hpMax: character.hp_max,
+        mpCurrent: character.mp_current,
+        mpMax: character.mp_max,
+        sanCurrent: character.san_current,
+      });
     }
 
+    res.redirect(`/arkham/rooms/${roomId}`);
+    } catch (error) {
+    next(error);
+  }
+}
+
+export async function handleDeleteRoom(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const roomId = Number(req.params.id);
+    const userId = req.session.arkhamUserId!;
+
+    if (!Number.isInteger(roomId) || roomId <= 0) {
+      res.status(400).send('不正なルームIDです');
+      return;
+    }
+
+    const deleted = await deleteRoom(roomId, userId);
+    if (!deleted) {
+      res.status(403).send('ルームが見つからないか、削除権限がありません');
+      return;
+    }
+
+    emitRoomDeleted(roomId);
+    res.redirect('/arkham');
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function handleRemoveRoomParticipant(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const roomId = Number(req.params.id);
+    const characterId = Number(req.params.characterId);
+    const userId = req.session.arkhamUserId!;
+
+    if (
+      !Number.isInteger(roomId) ||
+      roomId <= 0 ||
+      !Number.isInteger(characterId) ||
+      characterId <= 0
+    ) {
+      res.status(400).send('不正なパラメータです');
+      return;
+    }
+
+    const removed = await removeParticipantFromRoom(roomId, characterId, userId);
+    if (!removed) {
+      res.status(403).send('この探索者をルームから外す権限がありません');
+      return;
+    }
+
+    emitParticipantRemoved(roomId, { characterId });
     res.redirect(`/arkham/rooms/${roomId}`);
   } catch (error) {
     next(error);
@@ -595,6 +685,7 @@ export async function apiUpdateCharacterStatus(req: Request, res: Response): Pro
     const hpCurrent = Number(req.body.hpCurrent);
     const mpCurrent = Number(req.body.mpCurrent);
     const sanCurrent = Number(req.body.sanCurrent);
+    const roomId = req.body.roomId ? Number(req.body.roomId) : null;
 
     if (![hpCurrent, mpCurrent, sanCurrent].every(Number.isFinite)) {
       res.status(400).json({ status: 'error', message: '数値を入力してください' });
@@ -611,6 +702,17 @@ export async function apiUpdateCharacterStatus(req: Request, res: Response): Pro
     if (!updated) {
       res.status(403).json({ status: 'error', message: 'この探索者を更新する権限がありません' });
       return;
+    }
+
+    if (roomId && Number.isInteger(roomId)) {
+      emitCharacterStatusUpdated(roomId, {
+        characterId: updated.id,
+        hpCurrent: updated.hp_current,
+        mpCurrent: updated.mp_current,
+        sanCurrent: updated.san_current,
+        hpMax: updated.hp_max,
+        mpMax: updated.mp_max,
+      });
     }
 
     res.json({ status: 'ok', character: updated });

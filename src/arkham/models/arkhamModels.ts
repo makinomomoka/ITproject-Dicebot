@@ -320,7 +320,21 @@ export async function deleteCharacter(characterId: number, userId: number): Prom
 // ------------------------------
 // 3. セッションルーム操作（arkham_rooms / arkham_room_participants）
 // ------------------------------
-export async function findRoomsByUser(userId: number) {
+export async function findRoomsByUser(userId: number, keyword?: string) {
+  if (keyword && keyword.trim() !== '') {
+    const like = `%${keyword.trim()}%`;
+    const result = await pool.query(
+      `SELECT DISTINCT r.id, r.name, r.creator_id, r.invite_code, r.created_at
+       FROM arkham_rooms r
+       LEFT JOIN arkham_room_participants p ON r.id = p.room_id
+       WHERE (r.creator_id = $1 OR p.user_id = $1)
+         AND (r.name ILIKE $2 OR r.invite_code ILIKE $2)
+       ORDER BY r.created_at DESC`,
+      [userId, like]
+    );
+    return result.rows;
+  }
+
   const result = await pool.query(
     `SELECT DISTINCT r.id, r.name, r.creator_id, r.invite_code, r.created_at
      FROM arkham_rooms r
@@ -476,4 +490,56 @@ export async function addParticipantToRoom(
     [roomId, userId, characterId]
   );
   return result.rows[0] || null;
+}
+/**
+ * ルームを削除（作成者のみ。関連する参加者・ログも削除）
+ */
+export async function deleteRoom(roomId: number, userId: number): Promise<boolean> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    // 作成者チェック
+    const roomRes = await client.query(
+      'SELECT id FROM arkham_rooms WHERE id = $1 AND creator_id = $2',
+      [roomId, userId]
+    );
+    if (roomRes.rowCount === 0) {
+      await client.query('ROLLBACK');
+      return false;
+    }
+
+    await client.query('DELETE FROM arkham_dice_logs WHERE room_id = $1', [roomId]);
+    await client.query('DELETE FROM arkham_room_participants WHERE room_id = $1', [roomId]);
+    await client.query('DELETE FROM arkham_rooms WHERE id = $1 AND creator_id = $2', [roomId, userId]);
+
+    await client.query('COMMIT');
+    return true;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+/**
+ * ルームから探索者を外す（本人またはルーム作成者）
+ * ※ arkham_dice_logs の message には探索者名が文字列で入っているためログ表示はそのまま残る
+ */
+export async function removeParticipantFromRoom(
+  roomId: number,
+  characterId: number,
+  requestUserId: number
+): Promise<boolean> {
+  const result = await pool.query(
+    `DELETE FROM arkham_room_participants p
+     USING arkham_rooms r
+     WHERE p.room_id = r.id
+       AND p.room_id = $1
+       AND p.character_id = $2
+       AND (p.user_id = $3 OR r.creator_id = $3)`,
+    [roomId, characterId, requestUserId]
+  );
+  return (result.rowCount ?? 0) > 0;
 }

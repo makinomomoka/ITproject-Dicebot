@@ -1,195 +1,323 @@
-(function () {
-  document.addEventListener('DOMContentLoaded', () => {
-    const config = document.getElementById('room-config');
-    if (!config) return;
+document.addEventListener('DOMContentLoaded', () => {
+  const configEl = document.getElementById('room-config');
+  if (!configEl) return;
 
-    const roomId = Number(config.dataset.roomId);
-    const csrfToken = config.dataset.csrfToken;
-    const logList = document.getElementById('dice-log-list');
+  const roomId = Number(configEl.dataset.roomId);
+  const csrfToken = configEl.dataset.csrfToken;
+  let lastLogId = Number(configEl.dataset.lastLogId) || 0;
 
-    let lastLogId = Number(config.dataset.lastLogId) || 0;
-    const seenIds = new Set();
+  const logListEl = document.getElementById('dice-log-list');
+  const activeCharacterSelect = document.getElementById('active-character-select');
+  const skillSelect = document.getElementById('skill-select');
+  const rollSelectedSkillBtn = document.getElementById('roll-selected-skill-btn');
+  const customDiceForm = document.getElementById('custom-dice-form');
+  const customDiceExpressionInput = document.getElementById('custom-dice-expression');
 
-    document.querySelectorAll('.dice-log-item[data-log-id]').forEach((el) => {
-      const id = Number(el.dataset.logId);
-      if (id > 0) seenIds.add(id);
+  // サーバーから埋め込まれた自分の参加探索者データを読み込む
+  let myRoomCharacters = [];
+  const dataEl = document.getElementById('my-room-characters-data');
+  if (dataEl) {
+    try {
+      myRoomCharacters = JSON.parse(dataEl.textContent || '[]');
+    } catch (e) {
+      console.error('探索者データのパースに失敗しました:', e);
+    }
+  }
+
+  // ------------------------------
+  // 判定ログを一番上に追加（新着が上）
+  // ------------------------------
+  function prependLog(log) {
+    if (!logListEl || !log || !log.id) return;
+    if (document.querySelector(`[data-log-id="${log.id}"]`)) return;
+
+    const item = document.createElement('div');
+    item.className = 'dice-log-item';
+    item.dataset.logId = String(log.id);
+
+    const timeStr = new Date(log.created_at).toLocaleTimeString('ja-JP');
+    const timeSpan = document.createElement('span');
+    timeSpan.className = 'text-muted';
+    timeSpan.style.marginRight = '0.5rem';
+    timeSpan.textContent = `[${timeStr}]`;
+
+    const msgSpan = document.createElement('span');
+    msgSpan.className = `result-${log.result_label}`;
+    msgSpan.textContent = log.message;
+
+    item.appendChild(timeSpan);
+    item.appendChild(msgSpan);
+
+    logListEl.prepend(item);
+
+    if (log.id > lastLogId) {
+      lastLogId = log.id;
+    }
+  }
+
+  // ------------------------------
+  // 探索者切り替え → 技能プルダウン更新
+  // ------------------------------
+  function updateSkillSelect() {
+    if (!activeCharacterSelect || !skillSelect) return;
+    const selectedCharId = Number(activeCharacterSelect.value);
+    const char = myRoomCharacters.find((c) => c.id === selectedCharId);
+
+    skillSelect.innerHTML = '';
+    if (!char || !Array.isArray(char.skills)) return;
+
+    char.skills.forEach((s) => {
+      const total =
+        (Number(s.base_value) || 0) +
+        (Number(s.job_points) || 0) +
+        (Number(s.interest_points) || 0) +
+        (Number(s.other_points) || 0);
+
+      const option = document.createElement('option');
+      option.value = String(total);
+      option.dataset.skillName = s.skill_name;
+      option.textContent = `${s.skill_name} (${total}%)`;
+      skillSelect.appendChild(option);
     });
+  }
 
-    // ログは新しいものを上に表示（prepend）
-    function prependLog(log) {
-      if (!log || seenIds.has(log.id)) return;
-      seenIds.add(log.id);
-      if (log.id > lastLogId) lastLogId = log.id;
+  if (activeCharacterSelect) {
+    activeCharacterSelect.addEventListener('change', updateSkillSelect);
+    updateSkillSelect();
+  }
 
-      const div = document.createElement('div');
-      div.className = 'dice-log-item';
-      div.dataset.logId = String(log.id);
+  // ------------------------------
+  // 技能判定（CCB）
+  // ------------------------------
+  if (rollSelectedSkillBtn && skillSelect && activeCharacterSelect) {
+    rollSelectedSkillBtn.addEventListener('click', async () => {
+      const selectedOption = skillSelect.options[skillSelect.selectedIndex];
+      if (!selectedOption) return;
 
-      const time = new Date(log.created_at).toLocaleTimeString('ja-JP');
-      const timeSpan = document.createElement('span');
-      timeSpan.className = 'text-muted';
-      timeSpan.style.marginRight = '0.5rem';
-      timeSpan.textContent = `[${time}]`;
+      const skillName = selectedOption.dataset.skillName || '';
+      const target = Number(selectedOption.value);
+      const characterId = Number(activeCharacterSelect.value) || null;
 
-      const resultSpan = document.createElement('span');
-      resultSpan.className = `result-${log.result_label || '通常'}`;
-      resultSpan.textContent = log.message;
-
-      div.appendChild(timeSpan);
-      div.appendChild(resultSpan);
-      logList.prepend(div);
-    }
-
-    // 複数探索者 → 技能プルダウン連動
-    const charsDataEl = document.getElementById('my-room-characters-data');
-    const myRoomCharacters = charsDataEl ? JSON.parse(charsDataEl.textContent || '[]') : [];
-    const charSelect = document.getElementById('active-character-select');
-    const skillSelect = document.getElementById('skill-select');
-    const rollSkillBtn = document.getElementById('roll-selected-skill-btn');
-
-    function populateSkills() {
-      if (!charSelect || !skillSelect) return;
-      const selectedId = Number(charSelect.value);
-      const character = myRoomCharacters.find((c) => c.id === selectedId);
-      skillSelect.innerHTML = '';
-
-      if (!character || !Array.isArray(character.skills)) return;
-      character.skills.forEach((s) => {
-        const total =
-          (s.base_value || 0) +
-          (s.job_points || 0) +
-          (s.interest_points || 0) +
-          (s.other_points || 0);
-        const opt = document.createElement('option');
-        opt.value = String(total);
-        opt.dataset.skillName = s.skill_name;
-        opt.textContent = `${s.skill_name} (${total})`;
-        skillSelect.appendChild(opt);
-      });
-    }
-
-    if (charSelect) {
-      charSelect.addEventListener('change', populateSkills);
-      populateSkills();
-    }
-
-    // CCB技能判定
-    if (rollSkillBtn && skillSelect) {
-      rollSkillBtn.addEventListener('click', async () => {
-        const opt = skillSelect.options[skillSelect.selectedIndex];
-        if (!opt) return;
-
-        const skillName = opt.dataset.skillName;
-        const target = Number(opt.value);
-        const characterId = charSelect ? Number(charSelect.value) : null;
-
-        try {
-          const res = await fetch(`/api/arkham/rooms/${roomId}/dice`, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'X-CSRF-Token': csrfToken,
-            },
-            body: JSON.stringify({ skillName, target, characterId }),
-          });
-          const data = await res.json();
-          if (data.status === 'ok' && data.log) {
-            prependLog(data.log);
-          } else {
-            alert(data.message || '判定に失敗しました');
-          }
-        } catch (err) {
-          console.error(err);
-          alert('通信エラーが発生しました');
-        }
-      });
-    }
-
-    // 自由ダイス（1d10, 2d6+3 など）
-    const customDiceForm = document.getElementById('custom-dice-form');
-    if (customDiceForm) {
-      customDiceForm.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const expression = document.getElementById('custom-dice-expression').value.trim();
-        const characterId = charSelect ? Number(charSelect.value) : null;
-        if (!expression) return;
-
-        try {
-          const res = await fetch(`/api/arkham/rooms/${roomId}/custom-dice`, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'X-CSRF-Token': csrfToken,
-            },
-            body: JSON.stringify({ expression, characterId }),
-          });
-          const data = await res.json();
-          if (data.status === 'ok' && data.log) {
-            prependLog(data.log);
-          } else {
-            alert(data.message || 'ダイス判定に失敗しました');
-          }
-        } catch (err) {
-          console.error(err);
-          alert('通信エラーが発生しました');
-        }
-      });
-    }
-
-    // HP / MP / SAN 自由操作（自分の探索者のみ）
-    document.querySelectorAll('.status-update-form').forEach((form) => {
-      form.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const characterId = Number(form.dataset.characterId);
-        const msgEl = form.querySelector('.status-msg');
-        const hpCurrent = Number(form.querySelector('input[name="hpCurrent"]').value);
-        const mpCurrent = Number(form.querySelector('input[name="mpCurrent"]').value);
-        const sanCurrent = Number(form.querySelector('input[name="sanCurrent"]').value);
-
-        try {
-          const res = await fetch(`/api/arkham/characters/${characterId}/status`, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'X-CSRF-Token': csrfToken,
-            },
-            body: JSON.stringify({ hpCurrent, mpCurrent, sanCurrent }),
-          });
-          const data = await res.json();
-          if (data.status === 'ok') {
-            if (msgEl) {
-              msgEl.textContent = '更新しました';
-              setTimeout(() => (msgEl.textContent = ''), 2000);
-            }
-          } else {
-            alert(data.message || '更新に失敗しました');
-          }
-        } catch (err) {
-          console.error(err);
-          alert('通信エラーが発生しました');
-        }
-      });
-    });
-
-    // Socket.IO（ローカル時）
-    if (typeof io === 'function') {
-      const socket = io();
-      socket.emit('joinRoom', roomId);
-      socket.on('newDiceLog', (log) => prependLog(log));
-    }
-
-    // 3秒ポーリング
-    setInterval(async () => {
       try {
-        const res = await fetch(`/api/arkham/rooms/${roomId}/logs?afterId=${lastLogId}`);
-        if (!res.ok) return;
+        const res = await fetch(`/api/arkham/rooms/${roomId}/dice`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-CSRF-Token': csrfToken,
+          },
+          body: JSON.stringify({ skillName, target, characterId }),
+        });
         const data = await res.json();
-        if (data.status === 'ok' && Array.isArray(data.logs)) {
-          data.logs.forEach(prependLog);
+        if (data.status === 'ok' && data.log) {
+          prependLog(data.log);
+        } else {
+          alert(data.message || 'ダイス判定に失敗しました');
         }
-      } catch (_err) {
-        // 次回再試行
+      } catch (err) {
+        console.error(err);
+        alert('通信エラーが発生しました');
       }
-    }, 3000);
+    });
+  }
+
+  // ------------------------------
+  // 自由ダイス（1d10, 2d6+3 など）
+  // ------------------------------
+  if (customDiceForm && customDiceExpressionInput) {
+    customDiceForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const expression = customDiceExpressionInput.value.trim();
+      if (!expression) return;
+
+      const characterId = activeCharacterSelect ? Number(activeCharacterSelect.value) || null : null;
+
+      try {
+        const res = await fetch(`/api/arkham/rooms/${roomId}/custom-dice`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-CSRF-Token': csrfToken,
+          },
+          body: JSON.stringify({ expression, characterId }),
+        });
+        const data = await res.json();
+        if (data.status === 'ok' && data.log) {
+          prependLog(data.log);
+          customDiceExpressionInput.value = '';
+        } else {
+          alert(data.message || '自由ダイスに失敗しました');
+        }
+      } catch (err) {
+        console.error(err);
+        alert('通信エラーが発生しました');
+      }
+    });
+  }
+
+  // ------------------------------
+  // 自分の探索者の HP / MP / SAN 更新（+ ルーム全員へ通知）
+  // ------------------------------
+  document.querySelectorAll('.status-update-form').forEach((form) => {
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const characterId = Number(form.dataset.characterId);
+      const hpCurrent = Number(form.querySelector('[name="hpCurrent"]').value);
+      const mpCurrent = Number(form.querySelector('[name="mpCurrent"]').value);
+      const sanCurrent = Number(form.querySelector('[name="sanCurrent"]').value);
+      const msgEl = form.querySelector('.status-msg');
+
+      try {
+        const res = await fetch(`/api/arkham/characters/${characterId}/status`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-CSRF-Token': csrfToken,
+          },
+          body: JSON.stringify({ roomId, hpCurrent, mpCurrent, sanCurrent }),
+        });
+        const data = await res.json();
+        if (data.status === 'ok') {
+          if (msgEl) {
+            msgEl.textContent = '更新しました';
+            setTimeout(() => {
+              msgEl.textContent = '';
+            }, 2000);
+          }
+        } else {
+          alert(data.message || 'ステータスの更新に失敗しました');
+        }
+      } catch (err) {
+        console.error(err);
+        alert('通信エラーが発生しました');
+      }
+    });
   });
-})();
+
+  // ------------------------------
+  // 参加探索者カードを追加（リアルタイム受信）
+  // ------------------------------
+  function appendParticipantCard(p) {
+    const listEl = document.getElementById('participants-list');
+    if (!listEl || !p || !p.characterId) return;
+
+    // 既に表示されている探索者は重複追加しない
+    if (document.querySelector(`[data-participant-character-id="${p.characterId}"]`)) {
+      return;
+    }
+
+    // 「まだ参加者がいません。」を消す
+    const noMsgEl = document.getElementById('no-participants-msg');
+    if (noMsgEl) noMsgEl.remove();
+
+    const card = document.createElement('div');
+    card.className = 'stat-box';
+    card.dataset.participantCharacterId = String(p.characterId);
+    card.style.textAlign = 'left';
+    card.style.padding = '0.75rem';
+
+    const header = document.createElement('div');
+    header.className = 'flex-between';
+
+    const titleWrap = document.createElement('div');
+    const link = document.createElement('a');
+    link.href = `/arkham/characters/${p.characterId}`;
+    const strong = document.createElement('strong');
+    strong.textContent = p.characterName;
+    link.appendChild(strong);
+
+    const userSpan = document.createElement('span');
+    userSpan.className = 'text-muted';
+    userSpan.style.fontSize = '0.78rem';
+    userSpan.style.marginLeft = '0.4rem';
+    userSpan.textContent = `(${p.displayName})`;
+
+    titleWrap.appendChild(link);
+    titleWrap.appendChild(userSpan);
+    header.appendChild(titleWrap);
+
+    const statusDiv = document.createElement('div');
+    statusDiv.dataset.statusCharacterId = String(p.characterId);
+    statusDiv.style.marginTop = '0.35rem';
+    statusDiv.style.fontSize = '0.88rem';
+    statusDiv.textContent = `HP ${p.hpCurrent}/${p.hpMax} | MP ${p.mpCurrent}/${p.mpMax} | SAN ${p.sanCurrent}`;
+
+    card.appendChild(header);
+    card.appendChild(statusDiv);
+    listEl.appendChild(card);
+  }
+
+  // ------------------------------
+  // 参加探索者カードを削除（リアルタイム受信）
+  // ------------------------------
+  function removeParticipantCard(characterId) {
+    const card = document.querySelector(`[data-participant-character-id="${characterId}"]`);
+    if (card) {
+      card.remove();
+    }
+
+    const listEl = document.getElementById('participants-list');
+    if (listEl && listEl.children.length === 0 && !document.getElementById('no-participants-msg')) {
+      const noMsg = document.createElement('p');
+      noMsg.id = 'no-participants-msg';
+      noMsg.className = 'text-muted';
+      noMsg.textContent = 'まだ参加者がいません。';
+      listEl.parentNode.insertBefore(noMsg, listEl);
+    }
+  }
+
+  // ------------------------------
+  // Socket.IO リアルタイム受信
+  // ------------------------------
+  if (typeof io === 'function') {
+    const socket = io();
+    socket.emit('joinRoom', roomId);
+
+    socket.on('newDiceLog', (log) => {
+      prependLog(log);
+    });
+
+    // 他の参加者の HP/MP/SAN をリアルタイム反映
+    socket.on('characterStatusUpdated', (data) => {
+      const statusEl = document.querySelector(
+        `[data-status-character-id="${data.characterId}"]`
+      );
+      if (statusEl) {
+        statusEl.textContent = `HP ${data.hpCurrent}/${data.hpMax} | MP ${data.mpCurrent}/${data.mpMax} | SAN ${data.sanCurrent}`;
+      }
+    });
+
+    // 新しく追加された探索者をリアルタイム反映
+    socket.on('participantAdded', (data) => {
+      appendParticipantCard(data);
+    });
+
+    // ルームから外された探索者をリアルタイム反映
+    socket.on('participantRemoved', (data) => {
+      if (data && data.characterId) {
+        removeParticipantCard(data.characterId);
+      }
+    });
+
+    // ルームが削除されたらダッシュボードへ戻す
+    socket.on('roomDeleted', () => {
+      alert('このルームは作成者によって削除されました。ダッシュボードへ戻ります。');
+      window.location.href = '/arkham';
+    });
+  }
+
+  // ------------------------------
+  // フォールバック用ポーリング（3秒ごと）
+  // ------------------------------
+  setInterval(async () => {
+    try {
+      const res = await fetch(`/api/arkham/rooms/${roomId}/logs?afterId=${lastLogId}`);
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data.status === 'ok' && Array.isArray(data.logs)) {
+        data.logs.forEach((log) => prependLog(log));
+      }
+    } catch (_err) {
+      // 通信エラー時は無視して次回リトライ
+    }
+  }, 3000);
+});

@@ -20,6 +20,8 @@ import {
   handleJoinRoom,
   showRoom,
   handleAddRoomParticipant,
+  handleDeleteRoom,
+  handleRemoveRoomParticipant,
   apiRollDice,
   apiRollCustomDice,
   apiUpdateCharacterStatus,
@@ -52,7 +54,14 @@ arkhamRouter.post('/arkham/characters/:id/delete', requireAuthPage, verifyCsrfTo
 arkhamRouter.post('/arkham/rooms', requireAuthPage, verifyCsrfToken, handleCreateRoom);
 arkhamRouter.post('/arkham/rooms/join', requireAuthPage, verifyCsrfToken, handleJoinRoom);
 arkhamRouter.get('/arkham/rooms/:id', requireAuthPage, showRoom);
+arkhamRouter.post('/arkham/rooms/:id/delete', requireAuthPage, verifyCsrfToken, handleDeleteRoom);
 arkhamRouter.post('/arkham/rooms/:id/participants', requireAuthPage, verifyCsrfToken, handleAddRoomParticipant);
+arkhamRouter.post(
+  '/arkham/rooms/:id/participants/:characterId/delete',
+  requireAuthPage,
+  verifyCsrfToken,
+  handleRemoveRoomParticipant
+);
 
 // API（ダイス判定・自由ダイス・ステータス更新・3秒ポーリング用）
 arkhamRouter.post('/api/arkham/rooms/:id/dice', requireAuthApi, verifyCsrfToken, apiRollDice);

@@ -7,12 +7,25 @@
   data-last-log-id="<%= logs.length > 0 ? Math.max(...logs.map(l => l.id)) : 0 %>"
 ></div>
 
-<div class="card flex-between">
+<div class="card flex-between" style="flex-wrap:wrap; gap:0.5rem;">
   <div>
     <h2 style="border:none; margin:0; padding:0;"><%= room.name %></h2>
     <span class="text-muted">招待コード: </span><span class="badge"><%= room.invite_code %></span>
   </div>
-  <a href="/arkham" class="btn btn-secondary btn-sm">ダッシュボードへ戻る</a>
+  <div style="display:flex; gap:0.5rem; align-items:center;">
+    <% if (currentUser && room.creator_id === currentUser.id) { %>
+      <form
+        action="/arkham/rooms/<%= room.id %>/delete"
+        method="POST"
+        onsubmit="return confirm('このルームを削除しますか？参加者と判定ログもすべて削除されます。');"
+        style="margin:0;"
+      >
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <button type="submit" class="btn btn-danger btn-sm">ルーム削除</button>
+      </form>
+    <% } %>
+    <a href="/arkham" class="btn btn-secondary btn-sm">ダッシュボードへ戻る</a>
+  </div>
 </div>
 
 <div class="room-layout" style="grid-template-columns: 1fr 1.2fr;">
@@ -56,46 +69,61 @@
     <section class="card">
       <h3>参加探索者</h3>
       <% if (participants.length === 0) { %>
-        <p class="text-muted">まだ参加者がいません。</p>
-      <% } else { %>
-        <div style="display:flex; flex-direction:column; gap:0.75rem;">
-          <% participants.forEach(p => {
-            const isMine = currentUser && p.user_id === currentUser.id;
-          %>
-            <div class="stat-box" style="text-align:left; padding:0.75rem;">
-              <div class="flex-between">
-                <div>
-                  <a href="/arkham/characters/<%= p.character_id %>"><strong><%= p.character_name %></strong></a>
-                  <span class="text-muted" style="font-size:0.78rem; margin-left:0.4rem;">(<%= p.display_name %>)</span>
-                </div>
+        <p id="no-participants-msg" class="text-muted">まだ参加者がいません。</p>
+      <% } %>
+      <div id="participants-list" style="display:flex; flex-direction:column; gap:0.75rem;">
+        <% participants.forEach(p => {
+          const isMine = currentUser && p.user_id === currentUser.id;
+          const isCreator = currentUser && room.creator_id === currentUser.id;
+          const canRemove = isMine || isCreator;
+        %>
+          <div class="stat-box" data-participant-character-id="<%= p.character_id %>" style="text-align:left; padding:0.75rem;">
+            <div class="flex-between" style="gap:0.5rem; align-items:center;">
+              <div>
+                <a href="/arkham/characters/<%= p.character_id %>"><strong><%= p.character_name %></strong></a>
+                <span class="text-muted" style="font-size:0.78rem; margin-left:0.4rem;">(<%= p.display_name %>)</span>
               </div>
-
-              <% if (isMine) { %>
-                <form class="status-update-form" data-character-id="<%= p.character_id %>" style="display:flex; gap:0.5rem; align-items:end; margin-top:0.5rem; flex-wrap:wrap;">
-                  <div style="width:72px;">
-                    <label style="font-size:0.75rem; color:var(--muted);">HP (<%= p.hp_max %>)</label>
-                    <input type="number" name="hpCurrent" value="<%= p.hp_current %>">
-                  </div>
-                  <div style="width:72px;">
-                    <label style="font-size:0.75rem; color:var(--muted);">MP (<%= p.mp_max %>)</label>
-                    <input type="number" name="mpCurrent" value="<%= p.mp_current %>">
-                  </div>
-                  <div style="width:72px;">
-                    <label style="font-size:0.75rem; color:var(--muted);">SAN</label>
-                    <input type="number" name="sanCurrent" value="<%= p.san_current %>">
-                  </div>
-                  <button type="submit" class="btn btn-sm">更新</button>
-                  <span class="status-msg text-muted" style="font-size:0.78rem;"></span>
+              <% if (canRemove) { %>
+                <form
+                  action="/arkham/rooms/<%= room.id %>/participants/<%= p.character_id %>/delete"
+                  method="POST"
+                  onsubmit="return confirm('「<%= p.character_name %>」をこのルームから外しますか？（過去の判定ログは残ります）');"
+                  style="margin:0;"
+                >
+                  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                  <button type="submit" class="btn btn-danger btn-sm">外す</button>
                 </form>
-              <% } else { %>
-                <div style="margin-top:0.35rem; font-size:0.88rem;">
-                  HP <%= p.hp_current %>/<%= p.hp_max %> | MP <%= p.mp_current %>/<%= p.mp_max %> | SAN <%= p.san_current %>
-                </div>
               <% } %>
             </div>
-          <% }) %>
-        </div>
-      <% } %>
+
+            <% if (isMine) { %>
+              <form class="status-update-form" data-character-id="<%= p.character_id %>" style="display:flex; gap:0.5rem; align-items:end; margin-top:0.5rem; flex-wrap:wrap;">
+                <div style="width:72px;">
+                  <label style="font-size:0.75rem; color:var(--muted);">HP (<%= p.hp_max %>)</label>
+                  <input type="number" name="hpCurrent" value="<%= p.hp_current %>">
+                </div>
+                <div style="width:72px;">
+                  <label style="font-size:0.75rem; color:var(--muted);">MP (<%= p.mp_max %>)</label>
+                  <input type="number" name="mpCurrent" value="<%= p.mp_current %>">
+                </div>
+                <div style="width:72px;">
+                  <label style="font-size:0.75rem; color:var(--muted);">SAN</label>
+                  <input type="number" name="sanCurrent" value="<%= p.san_current %>">
+                </div>
+                <button type="submit" class="btn btn-sm">更新</button>
+                <span class="status-msg text-muted" style="font-size:0.78rem;"></span>
+              </form>
+            <% } else { %>
+              <div
+                data-status-character-id="<%= p.character_id %>"
+                style="margin-top:0.35rem; font-size:0.88rem;"
+              >
+                HP <%= p.hp_current %>/<%= p.hp_max %> | MP <%= p.mp_current %>/<%= p.mp_max %> | SAN <%= p.san_current %>
+              </div>
+            <% } %>
+          </div>
+        <% }) %>
+      </div>
 
       <!-- 後から探索者を追加（KP・PL共通） -->
       <hr style="border:none; border-top:1px solid var(--border); margin:1rem 0;">
