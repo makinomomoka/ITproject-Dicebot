@@ -204,7 +204,7 @@ export async function handleRegister(req: Request, res: Response, next: NextFunc
 
 export function handleLogout(req: Request, res: Response): void {
   req.session.destroy(() => {
-    res.redirect('/arkham/login');
+    res.redirect('/');
   });
 }
 
