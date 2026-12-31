@@ -52,9 +52,9 @@ app.use(
 // ------------------------------
 
 // 「/」にアクセスされたときの処理
-app.get('/', (req: Request, res: Response): void => {
-  res.send('Hello World!');
-});
+// app.get('/', (req: Request, res: Response): void => {
+//   res.send('Hello World!');
+// });
 
 app.get('/api/db-check', async (_req, res) => {
   try {

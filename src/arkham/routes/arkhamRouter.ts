@@ -27,11 +27,15 @@ import {
   apiRollCustomDice,
   apiUpdateCharacterStatus,
   apiGetLogs,
+  showLp,
 } from '../controllers/arkhamController';
 
 export const arkhamRouter = Router();
 
 arkhamRouter.use(ensureCsrfToken);
+
+// LP（トップページ）
+arkhamRouter.get('/', showLp);
 
 // 認証（ログイン不要）
 arkhamRouter.get('/arkham/login', showLogin);

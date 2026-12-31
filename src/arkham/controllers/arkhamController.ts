@@ -766,3 +766,10 @@ export async function apiGetLogs(req: Request, res: Response, next: NextFunction
     next(error);
   }
 }
+
+// ------------------------------
+// 0. トップページ（LP）
+// ------------------------------
+export function showLp(req: Request, res: Response): void {
+  res.render('arkham/lp');
+}

@@ -1,0 +1,54 @@
+<%- include('_header', { title: 'トップ' }) %>
+
+<!-- 1. ヒーローセクション -->
+<section class="card" style="text-align:center; padding:3rem 1.5rem;">
+  <h1 style="margin:0 0 0.75rem; font-size:2rem; letter-spacing:0.03em;">
+    Arkham Roller
+  </h1>
+  <p class="text-muted" style="max-width:600px; margin:0 auto 1.5rem; font-size:1.05rem;">
+    <!-- あとでキャッチコピーに差し替え -->
+    クトゥルフ神話TRPG（第6版）向けの探索者作成・自動計算・リアルタイムダイスボット。
+  </p>
+  <div style="display:flex; gap:0.75rem; justify-content:center; flex-wrap:wrap;">
+    <% if (currentUser) { %>
+      <a href="/arkham" class="btn">ダッシュボードへ</a>
+    <% } else { %>
+      <a href="/arkham/register" class="btn">新規登録してはじめる</a>
+      <a href="/arkham/login" class="btn btn-secondary">ログイン</a>
+    <% } %>
+  </div>
+</section>
+
+<!-- 2. 主な機能（上2つ・下2つ） -->
+<section class="lp-features-grid" style="margin-bottom:1.25rem;">
+  <div class="card" style="margin-bottom:0;">
+    <h3>探索者シート作成・自動計算</h3>
+    <p class="text-muted">能力値からHP / MP / SAN / DB / 技能ポイントをリアルタイム計算。</p>
+  </div>
+  <div class="card" style="margin-bottom:0;">
+    <h3>技能連動 CCB ＆ 自由ダイス</h3>
+    <p class="text-muted">作成したシートの技能からそのままワンクリック判定。</p>
+  </div>
+  <div class="card" style="margin-bottom:0;">
+    <h3>リアルタイム同期ルーム</h3>
+    <p class="text-muted">判定ログやHP / MP / SANの増減を参加者全員に即時反映。</p>
+  </div>
+  <div class="card" style="margin-bottom:0;">
+    <h3>シンプルなルーム管理</h3>
+    <p class="text-muted">招待コードで参加、探索者の追加・解除、退出、削除まで対応。</p>
+  </div>
+</section>
+
+<!-- 3. 使い方・FAQ・スクリーンショット枠（あとで中身を詰める） -->
+<section class="card">
+  <h2>使い方</h2>
+  <ol class="text-muted" style="padding-left:1.25rem; margin:0;">
+    <li>アカウントを作成してログイン</li>
+    <li>探索者シートを作成</li>
+    <li>ルームを作成または招待コードで参加して判定スタート</li>
+  </ol>
+</section>
+
+</main>
+</body>
+</html>
